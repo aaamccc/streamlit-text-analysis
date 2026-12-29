@@ -232,9 +232,26 @@ def create_line(top_words, selected=None):
     chart.height = "550px"
     chart.add_xaxis(words)
     if selected:
+        # 注意：Line.add_yaxis 对「非全 LineItem」列表会强制与 x 轴 zip 配对，
+        # 选中项的 dict 配对后成 [词,{对象}] → NaN 数据点消失，
+        # 因此整列必须统一使用 opts.LineItem（pyecharts 原样透传）
         data = [
-            {"value": c, "itemStyle": {"color": "#ef4444"}, "symbolSize": 14}
-            if w == selected else c
+            opts.LineItem(
+                name=w,
+                value=c,
+                symbol_size=14 if w == selected else 4,
+                itemstyle_opts=(
+                    opts.ItemStyleOpts(color="#ef4444") if w == selected else None
+                ),
+                label_opts=(
+                    opts.LabelOpts(
+                        is_show=True, position="top",
+                        color="#ef4444", font_weight="bold",
+                    )
+                    if w == selected
+                    else None
+                ),
+            )
             for w, c in zip(words, counts)
         ]
         chart.add_yaxis("词频", data, is_smooth=True)
@@ -305,9 +322,17 @@ def create_scatter(top_words, selected=None):
     chart.height = "550px"
     chart.add_xaxis(x_data)
     if selected:
+        # 注意：Scatter._parse_data 只看首元素类型——选中词不在榜首时
+        # 整列会被 zip 配对，选中点变 NaN 消失；统一 opts.ScatterItem 原样透传
         data = [
-            {"value": c, "itemStyle": {"color": "#ef4444"}, "symbolSize": 16}
-            if w == selected else c
+            opts.ScatterItem(
+                name=w,
+                value=c,
+                symbol_size=16 if w == selected else 10,
+                itemstyle_opts=(
+                    opts.ItemStyleOpts(color="#ef4444") if w == selected else None
+                ),
+            )
             for w, c in zip(words, counts)
         ]
         chart.add_yaxis("词频", data)
