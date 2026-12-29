@@ -1,4 +1,5 @@
 import io
+import json
 import re
 from collections import Counter
 
@@ -7,6 +8,7 @@ import requests
 import streamlit as st
 from bs4 import BeautifulSoup
 from pyecharts import options as opts
+from pyecharts.commons.utils import JsCode
 from pyecharts.charts import (
     Bar,
     Line,
@@ -266,19 +268,42 @@ def create_pie(top_words, selected=None):
     return chart
 
 
-def create_scatter(top_words):
+def create_scatter(top_words, selected=None):
     x_data = list(range(1, len(top_words) + 1))
-    y_data = [item[1] for item in top_words]
+    words = [item[0] for item in top_words]
+    counts = [item[1] for item in top_words]
 
     chart = Scatter()
     chart.width = "100%"
     chart.height = "550px"
     chart.add_xaxis(x_data)
-    chart.add_yaxis("词频", y_data)
+    if selected:
+        data = [
+            {"value": c, "itemStyle": {"color": "#ef4444"}, "symbolSize": 16}
+            if w == selected else c
+            for w, c in zip(words, counts)
+        ]
+        chart.add_yaxis("词频", data)
+        title = f"词频散点图（已选中：{selected}）"
+    else:
+        chart.add_yaxis("词频", counts)
+        title = "词频散点图"
+
+    # 悬停提示显示该点对应的词语：第N名 · 词语（X次）
+    tip_js = (
+        "function(p){var ws=" + json.dumps(words, ensure_ascii=False) + ";"
+        "var v=Array.isArray(p.value)?p.value[p.value.length-1]:p.value;"
+        "return '第'+(p.dataIndex+1)+'名 · '+ws[p.dataIndex]+'：'+v+'次';}"
+    )
+    chart.set_series_opts(
+        tooltip_opts=opts.TooltipOpts(formatter=JsCode(tip_js)),
+        label_opts=opts.LabelOpts(is_show=False),
+    )
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="词频散点图"),
+        title_opts=opts.TitleOpts(title=title),
         xaxis_opts=opts.AxisOpts(name="词语排名"),
         yaxis_opts=opts.AxisOpts(name="出现次数"),
+        tooltip_opts=opts.TooltipOpts(trigger="item"),
     )
     return chart
 
@@ -449,7 +474,7 @@ if res:
             elif chart_type == "饼图":
                 chart = create_pie(top_words, selected=sel)
             elif chart_type == "散点图":
-                chart = create_scatter(top_words)
+                chart = create_scatter(top_words, selected=sel)
             elif chart_type == "雷达图":
                 chart = create_radar(top_words)
             elif chart_type == "箱线图":
