@@ -1,5 +1,5 @@
 import io
-import json
+import os
 import re
 from collections import Counter
 
@@ -131,12 +131,39 @@ def build_top20_xlsx(top20) -> bytes:
 # ---------------------------
 # 图表展示
 # ---------------------------
+# 图表库脚本本地化：把 render_embed 引用的 pyecharts CDN 脚本替换为仓库内
+# static/ 目录下的本地副本并内联进 iframe，CDN 波动时图表也不再空白。
+_STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+_JS_CACHE = {}
+
+
+def _load_js(filename):
+    """读取本地缓存的图表库脚本（只读一次，之后走内存缓存）。"""
+    if filename not in _JS_CACHE:
+        try:
+            with open(os.path.join(_STATIC_DIR, filename), "r", encoding="utf-8") as f:
+                _JS_CACHE[filename] = f.read()
+        except OSError:
+            _JS_CACHE[filename] = None
+    return _JS_CACHE[filename]
+
+
+def _inline_assets(html_content):
+    """将外部 <script src> 替换为内联脚本；本地文件缺失时保留原 CDN 引用。"""
+
+    def repl(m):
+        js = _load_js(m.group(1).rsplit("/", 1)[-1])
+        return "<script>" + js + "</script>" if js else m.group(0)
+
+    return re.sub(r'<script[^>]*src="([^"]+)"[^>]*>\s*</script>', repl, html_content)
+
+
 def show_pyecharts(chart):
     """在 Streamlit 中展示 pyecharts 图表。"""
     chart.width = "100%"
     chart.height = "550px"
 
-    html_content = chart.render_embed()
+    html_content = _inline_assets(chart.render_embed())
 
     html(
         html_content,
@@ -289,9 +316,11 @@ def create_scatter(top_words, selected=None):
         chart.add_yaxis("词频", counts)
         title = "词频散点图"
 
-    # 悬停提示显示该点对应的词语：第N名 · 词语（X次）
+    # 悬停提示显示该点对应的词语：第N名 · 词语：X次
+    # 注意：JsCode 内不能用双引号——pyecharts 占位符替换后会残留 \" 转义导致 JS 语法错误、图表空白
+    words_js = "[" + ",".join("'" + w.replace("'", "") + "'" for w in words) + "]"
     tip_js = (
-        "function(p){var ws=" + json.dumps(words, ensure_ascii=False) + ";"
+        "function(p){var ws=" + words_js + ";"
         "var v=Array.isArray(p.value)?p.value[p.value.length-1]:p.value;"
         "return '第'+(p.dataIndex+1)+'名 · '+ws[p.dataIndex]+'：'+v+'次';}"
     )
