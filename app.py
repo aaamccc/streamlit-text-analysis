@@ -1,3 +1,4 @@
+import io
 import re
 from collections import Counter
 
@@ -96,6 +97,36 @@ def get_top_words(words, top_n=20):
 
 
 # ---------------------------
+# 前20榜单导出（Excel / CSV）
+# ---------------------------
+def build_top20_csv(top20) -> bytes:
+    """生成带 BOM 的 UTF-8 CSV，Excel 双击打开中文不乱码。"""
+    buf = io.StringIO()
+    buf.write("排名,词语,出现次数\n")
+    for i, (w, c) in enumerate(top20, 1):
+        buf.write(f"{i},{w},{c}\n")
+    return buf.getvalue().encode("utf-8-sig")
+
+
+def build_top20_xlsx(top20) -> bytes:
+    """用 openpyxl 生成 xlsx 表格文件（内存中构建）。"""
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "高频词前20"
+    ws.append(["排名", "词语", "出现次数"])
+    for i, (w, c) in enumerate(top20, 1):
+        ws.append([i, w, c])
+    ws.column_dimensions["A"].width = 8
+    ws.column_dimensions["B"].width = 22
+    ws.column_dimensions["C"].width = 12
+    bio = io.BytesIO()
+    wb.save(bio)
+    return bio.getvalue()
+
+
+# ---------------------------
 # 图表展示
 # ---------------------------
 def show_pyecharts(chart):
@@ -113,7 +144,7 @@ def show_pyecharts(chart):
     )
 
 
-def create_wordcloud(top_words):
+def create_wordcloud(top_words, selected=None):
     chart = WordCloud()
     chart.width = "100%"
     chart.height = "550px"
@@ -123,13 +154,22 @@ def create_wordcloud(top_words):
         word_size_range=[14, 80],
         shape="diamond",
     )
+    if selected:
+        # WordCloud.add 会给每个词生成随机颜色；选中词后置改写为红色加粗
+        for s in chart.options.get("series", []):
+            for d in s.get("data", []):
+                if isinstance(d, dict) and d.get("name") == selected:
+                    d["textStyle"] = {"color": "#ef4444", "fontWeight": "bold"}
+        title = f"高频词词云图（已选中：{selected}）"
+    else:
+        title = "高频词词云图"
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="高频词词云图")
+        title_opts=opts.TitleOpts(title=title)
     )
     return chart
 
 
-def create_bar(top_words):
+def create_bar(top_words, selected=None):
     words = [item[0] for item in top_words][::-1]
     counts = [item[1] for item in top_words][::-1]
 
@@ -137,15 +177,24 @@ def create_bar(top_words):
     chart.width = "100%"
     chart.height = "550px"
     chart.add_xaxis(words)
-    chart.add_yaxis("词频", counts)
+    if selected:
+        data = [
+            {"value": c, "itemStyle": {"color": "#ef4444"}} if w == selected else c
+            for w, c in zip(words, counts)
+        ]
+        chart.add_yaxis("词频", data)
+        title = f"高频词条形图（已选中：{selected}）"
+    else:
+        chart.add_yaxis("词频", counts)
+        title = "高频词条形图"
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="高频词条形图"),
+        title_opts=opts.TitleOpts(title=title),
         xaxis_opts=opts.AxisOpts(axislabel_opts=opts.LabelOpts(rotate=45)),
     )
     return chart
 
 
-def create_line(top_words):
+def create_line(top_words, selected=None):
     words = [item[0] for item in top_words]
     counts = [item[1] for item in top_words]
 
@@ -153,23 +202,58 @@ def create_line(top_words):
     chart.width = "100%"
     chart.height = "550px"
     chart.add_xaxis(words)
-    chart.add_yaxis("词频", counts, is_smooth=True)
+    if selected:
+        data = [
+            {"value": c, "itemStyle": {"color": "#ef4444"}, "symbolSize": 14}
+            if w == selected else c
+            for w, c in zip(words, counts)
+        ]
+        chart.add_yaxis("词频", data, is_smooth=True)
+        title = f"高频词折线图（已选中：{selected}）"
+    else:
+        chart.add_yaxis("词频", counts, is_smooth=True)
+        title = "高频词折线图"
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="高频词折线图"),
+        title_opts=opts.TitleOpts(title=title),
         xaxis_opts=opts.AxisOpts(axislabel_opts=opts.LabelOpts(rotate=45)),
     )
     return chart
 
 
-def create_pie(top_words):
+def create_pie(top_words, selected=None):
     data = top_words[:10]
 
     chart = Pie()
     chart.width = "100%"
     chart.height = "550px"
-    chart.add("", data, radius=["35%", "70%"])
+    if selected:
+        # Pie.add 对非 PieItem 数据做 for n,v 解包，dict 会崩——统一用 opts.PieItem
+        pair = [
+            opts.PieItem(
+                name=w,
+                value=c,
+                is_selected=(w == selected),
+                itemstyle_opts=(
+                    opts.ItemStyleOpts(color="#ef4444") if w == selected else None
+                ),
+                label_opts=(
+                    opts.LabelOpts(font_size=16, font_weight="bold", color="#ef4444")
+                    if w == selected
+                    else None
+                ),
+            )
+            for w, c in data
+        ]
+        chart.add("", pair, radius=["35%", "70%"])
+        # 让 selected 生效（扇区外弹）
+        for s in chart.options.get("series", []):
+            s["selectedMode"] = "single"
+        title = f"词频饼图（已选中：{selected}）"
+    else:
+        chart.add("", data, radius=["35%", "70%"])
+        title = "词频饼图"
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="词频饼图"),
+        title_opts=opts.TitleOpts(title=title),
         legend_opts=opts.LegendOpts(
             type_="scroll",
             orient="vertical",
@@ -323,7 +407,28 @@ if st.button("开始分析"):
         st.warning("分词结果为空，请尝试更换网页。")
         st.stop()
 
+    # 分析结果存入会话状态：点击词语、切换图表类型等重渲染不丢结果、不重复抓取
+    st.session_state["result"] = {"text": text, "words": words, "url": url.strip()}
+    st.session_state["sel_word"] = None
+
+
+def _pick_word(w):
+    st.session_state["sel_word"] = w
+
+
+def _clear_word():
+    st.session_state["sel_word"] = None
+
+
+res = st.session_state.get("result")
+
+if res:
+    text = res["text"]
+    words = res["words"]
+    sel = st.session_state.get("sel_word")
+
     top_words = get_top_words(words, top_n)
+    top20 = get_top_words(words, 20)
 
     col1, col2, col3 = st.columns(3)
     col1.metric("正文总字符数", len(text))
@@ -335,19 +440,63 @@ if st.button("开始分析"):
     with pie_col:
         st.subheader("词频饼图")
         try:
-            show_pyecharts(create_pie(get_top_words(words, 10)))
+            show_pyecharts(create_pie(get_top_words(words, 10), selected=sel))
         except Exception as e:
             st.error(f"饼图生成失败：{e}")
 
     with rank_col:
         st.subheader("排名前 20")
-        top20 = get_top_words(words, 20)
-        st.markdown(
-            "\n".join(
-                f"{i}. **{word}**（{count}次）"
-                for i, (word, count) in enumerate(top20, 1)
-            )
+        st.caption("点击词语：图表联动呈现该词数据")
+        for row_start in range(0, len(top20), 2):
+            bcols = st.columns(2)
+            for j, bc in enumerate(bcols):
+                k = row_start + j
+                if k >= len(top20):
+                    break
+                w, c = top20[k]
+                bc.button(
+                    f"{k + 1}、{w}（{c}次）",
+                    key=f"rk_{k}_{w}",
+                    on_click=_pick_word,
+                    args=(w,),
+                    use_container_width=True,
+                    type="primary" if sel == w else "secondary",
+                )
+
+        ecol1, ecol2 = st.columns(2)
+        ecol1.download_button(
+            "导出 Excel",
+            build_top20_xlsx(top20),
+            file_name="高频词前20.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
         )
+        ecol2.download_button(
+            "导出 CSV",
+            build_top20_csv(top20),
+            file_name="高频词前20.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+
+    # 选中词数据卡（点击榜单词语后出现）
+    if sel:
+        counter = Counter(words)
+        if sel in counter:
+            cnt = counter[sel]
+            rank = next(
+                i for i, (w, _) in enumerate(counter.most_common(), 1) if w == sel
+            )
+            pct = cnt / len(words) * 100
+            st.subheader(f"选中词数据：{sel}")
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("出现次数", cnt)
+            m2.metric("全站排名", f"第 {rank} 名")
+            m3.metric("占总词数", f"{pct:.2f}%")
+            m4.write("")
+            m4.button("清除选择", on_click=_clear_word, use_container_width=True)
+        else:
+            st.session_state["sel_word"] = None
 
     if show_text:
         st.subheader("网页正文")
@@ -357,13 +506,13 @@ if st.button("开始分析"):
 
     try:
         if chart_type == "词云图":
-            chart = create_wordcloud(top_words)
+            chart = create_wordcloud(top_words, selected=sel)
         elif chart_type == "条形图":
-            chart = create_bar(top_words)
+            chart = create_bar(top_words, selected=sel)
         elif chart_type == "折线图":
-            chart = create_line(top_words)
+            chart = create_line(top_words, selected=sel)
         elif chart_type == "饼图":
-            chart = create_pie(top_words)
+            chart = create_pie(top_words, selected=sel)
         elif chart_type == "散点图":
             chart = create_scatter(top_words)
         elif chart_type == "雷达图":
