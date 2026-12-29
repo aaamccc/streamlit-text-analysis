@@ -362,12 +362,16 @@ def create_scatter(top_words, selected=None):
     return chart
 
 
-def create_radar(top_words):
+def create_radar(top_words, selected=None):
     data = top_words[:8]
     max_count = max(item[1] for item in data) if data else 1
 
+    def ind_name(word):
+        # 选中词维度标签用富文本包裹，样式在 axisName.rich 中定义（红色加粗）
+        return "{sel|%s}" % word if selected and word == selected else word
+
     schema = [
-        opts.RadarIndicatorItem(name=word, max_=max_count)
+        opts.RadarIndicatorItem(name=ind_name(word), max_=max_count)
         for word, _ in data
     ]
 
@@ -380,13 +384,32 @@ def create_radar(top_words):
         [[count for _, count in data]],
         color="#5470C6",
     )
+    if selected:
+        radars = chart.options.get("radar")
+        radars = radars if isinstance(radars, list) else [radars]
+        for r in radars:
+            if isinstance(r, dict):
+                r["axisName"] = {
+                    "rich": {
+                        "sel": {
+                            "color": "#ef4444",
+                            "fontWeight": "bold",
+                            "fontSize": 14,
+                        }
+                    }
+                }
+        in_top = selected in [w for w, _ in data]
+        suffix = "" if in_top else "，未进前8"
+        title = f"前 8 个高频词雷达图（已选中：{selected}{suffix}）"
+    else:
+        title = "前 8 个高频词雷达图"
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="前 8 个高频词雷达图")
+        title_opts=opts.TitleOpts(title=title)
     )
     return chart
 
 
-def create_boxplot(words):
+def create_boxplot(words, selected=None):
     counter = Counter(words)
     frequencies = list(counter.values())
 
@@ -402,29 +425,75 @@ def create_boxplot(words):
         "词频",
         chart.prepare_data([frequencies]),
     )
+    sel_count = counter.get(selected) if selected else None
+    if sel_count:
+        # 在选中词词频处画红色虚线，直观呈现它在整体分布中的位置
+        for s in chart.options.get("series", []):
+            if isinstance(s, dict) and s.get("type") == "boxplot":
+                s["markLine"] = {
+                    "symbol": "none",
+                    "silent": True,
+                    "lineStyle": {"color": "#ef4444", "type": "dashed", "width": 2},
+                    "label": {
+                        "formatter": f"{selected}：{sel_count}次",
+                        "color": "#ef4444",
+                        "fontWeight": "bold",
+                        "position": "insideEndTop",
+                    },
+                    "data": [{"yAxis": sel_count}],
+                }
+        title = f"词频箱线图（已选中：{selected}，{sel_count}次）"
+    else:
+        title = "词频箱线图"
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="词频箱线图")
+        title_opts=opts.TitleOpts(title=title)
     )
     return chart
 
 
-def create_funnel(top_words):
+def create_funnel(top_words, selected=None):
     data = top_words[:10]
 
     chart = Funnel()
     chart.width = "100%"
     chart.height = "550px"
-    chart.add(
-        "词频",
-        data,
-        sort_="descending",
-        label_opts=opts.LabelOpts(
-            position="inside",
-            formatter="{b}: {c}"
-        ),
-    )
+    inside_label = opts.LabelOpts(position="inside", formatter="{b}: {c}")
+    if selected:
+        # 整列 FunnelItem：选中扇区红色加粗描边、标签加大
+        pair = [
+            opts.FunnelItem(
+                name=w,
+                value=c,
+                itemstyle_opts=(
+                    opts.ItemStyleOpts(
+                        color="#ef4444", border_color="#b91c1c", border_width=2
+                    )
+                    if w == selected
+                    else None
+                ),
+                label_opts=(
+                    opts.LabelOpts(
+                        position="inside",
+                        formatter="{b}: {c}",
+                        color="#ffffff",
+                        font_weight="bold",
+                        font_size=14,
+                    )
+                    if w == selected
+                    else None
+                ),
+            )
+            for w, c in data
+        ]
+        chart.add("词频", pair, sort_="descending", label_opts=inside_label)
+        in_top = selected in [w for w, _ in data]
+        suffix = "" if in_top else "，未进前10"
+        title = f"高频词漏斗图（已选中：{selected}{suffix}）"
+    else:
+        chart.add("词频", data, sort_="descending", label_opts=inside_label)
+        title = "高频词漏斗图"
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="高频词漏斗图")
+        title_opts=opts.TitleOpts(title=title)
     )
     return chart
 
@@ -530,11 +599,11 @@ if res:
             elif chart_type == "散点图":
                 chart = create_scatter(top_words, selected=sel)
             elif chart_type == "雷达图":
-                chart = create_radar(top_words)
+                chart = create_radar(top_words, selected=sel)
             elif chart_type == "箱线图":
-                chart = create_boxplot(words)
+                chart = create_boxplot(words, selected=sel)
             else:
-                chart = create_funnel(top_words)
+                chart = create_funnel(top_words, selected=sel)
 
             show_pyecharts(chart)
         except Exception as e:
