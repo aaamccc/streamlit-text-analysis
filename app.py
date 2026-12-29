@@ -169,7 +169,7 @@ def create_pie(top_words):
     chart.height = "550px"
     chart.add("", data, radius=["35%", "70%"])
     chart.set_global_opts(
-        title_opts=opts.TitleOpts(title="前 10 个高频词占比"),
+        title_opts=opts.TitleOpts(title="词频饼图"),
         legend_opts=opts.LegendOpts(
             type_="scroll",
             orient="vertical",
@@ -327,23 +327,27 @@ if st.button("开始分析"):
 
     col1, col2, col3 = st.columns(3)
     col1.metric("正文总字符数", len(text))
-    col2.metric("有效词语数量", len(words))
-    col3.metric("不同词语数量", len(set(words)))
+    col2.metric("总词数", len(words))
+    col3.metric("不同词汇", len(set(words)))
 
-    st.subheader("前 20 个高频词")
-    top20 = get_top_words(words, 20)
-    st.dataframe(
-        [
-            {
-                "排名": i + 1,
-                "词语": word,
-                "出现次数": count,
-            }
-            for i, (word, count) in enumerate(top20)
-        ],
-        use_container_width=True,
-        hide_index=True,
-    )
+    pie_col, rank_col = st.columns([3, 2])
+
+    with pie_col:
+        st.subheader("词频饼图")
+        try:
+            show_pyecharts(create_pie(get_top_words(words, 10)))
+        except Exception as e:
+            st.error(f"饼图生成失败：{e}")
+
+    with rank_col:
+        st.subheader("排名前 20")
+        top20 = get_top_words(words, 20)
+        st.markdown(
+            "\n".join(
+                f"{i}. **{word}**（{count}次）"
+                for i, (word, count) in enumerate(top20, 1)
+            )
+        )
 
     if show_text:
         st.subheader("网页正文")
