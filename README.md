@@ -49,7 +49,7 @@ streamlit run app.py
 4. 点击 **Deploy**，等待云端自动安装 `requirements.txt` 依赖并启动
 5. 部署完成后获得公开访问链接：
 
-   **在线演示：<https://uvczfkm7wto7kgxcfujusk.streamlit.app/>**
+   **在线演示：<https://app-text-analysis-hfov9tggvxaqfdrsozzraj.streamlit.app/>**
 
 ## 📖 使用说明
 
