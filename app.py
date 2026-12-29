@@ -435,14 +435,32 @@ if res:
     col2.metric("总词数", len(words))
     col3.metric("不同词汇", len(set(words)))
 
-    pie_col, rank_col = st.columns([3, 2])
+    chart_col, rank_col = st.columns([3, 2])
 
-    with pie_col:
-        st.subheader("词频饼图")
+    with chart_col:
+        st.subheader(f"当前图表：{chart_type}")
         try:
-            show_pyecharts(create_pie(get_top_words(words, 10), selected=sel))
+            if chart_type == "词云图":
+                chart = create_wordcloud(top_words, selected=sel)
+            elif chart_type == "条形图":
+                chart = create_bar(top_words, selected=sel)
+            elif chart_type == "折线图":
+                chart = create_line(top_words, selected=sel)
+            elif chart_type == "饼图":
+                chart = create_pie(top_words, selected=sel)
+            elif chart_type == "散点图":
+                chart = create_scatter(top_words)
+            elif chart_type == "雷达图":
+                chart = create_radar(top_words)
+            elif chart_type == "箱线图":
+                chart = create_boxplot(words)
+            else:
+                chart = create_funnel(top_words)
+
+            show_pyecharts(chart)
         except Exception as e:
-            st.error(f"饼图生成失败：{e}")
+            st.error(f"图表生成失败：{e}")
+            st.exception(e)
 
     with rank_col:
         st.subheader("排名前 20")
@@ -501,32 +519,6 @@ if res:
     if show_text:
         st.subheader("网页正文")
         st.text_area("正文内容", text[:5000], height=300)
-
-    st.subheader(f"当前图表：{chart_type}")
-
-    try:
-        if chart_type == "词云图":
-            chart = create_wordcloud(top_words, selected=sel)
-        elif chart_type == "条形图":
-            chart = create_bar(top_words, selected=sel)
-        elif chart_type == "折线图":
-            chart = create_line(top_words, selected=sel)
-        elif chart_type == "饼图":
-            chart = create_pie(top_words, selected=sel)
-        elif chart_type == "散点图":
-            chart = create_scatter(top_words)
-        elif chart_type == "雷达图":
-            chart = create_radar(top_words)
-        elif chart_type == "箱线图":
-            chart = create_boxplot(words)
-        else:
-            chart = create_funnel(top_words)
-
-        show_pyecharts(chart)
-
-    except Exception as e:
-        st.error(f"图表生成失败：{e}")
-        st.exception(e)
 
 else:
     st.info("请在左侧输入 URL，并点击“开始分析”。")
